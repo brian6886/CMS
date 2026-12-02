@@ -1,0 +1,6 @@
+{
+  "name": "ACC Justice Desk",
+  "description": "AI-powered Case Management System for the Advocates Complaints Commission (ACC) of Kenya — transparent citizen complaint intake, due process, investigation, and public accountability.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,192 @@
+# ACC Justice Desk: Master Build Prompt
+
+How to use: paste PART A into your AI builder first (Claude Code, Cursor, Lovable, Bolt, v0, Replit). Then paste PART B prompts one at a time, in order, and test each phase before moving on. Big one-shot prompts produce half-finished apps, so phasing is deliberate. If you have the Starter Kit zip, upload it and tell the tool to build on top of it.
+
+---
+
+# PART A: MASTER PROMPT (paste first)
+
+## 1. Role and goal
+You are a senior full-stack engineer, UX designer and AI engineer. Build **"ACC Justice Desk"**, an AI-powered Case Management System (CMS) website for the **Advocates Complaints Commission (ACC) of Kenya**, for the KISP x GDSAI 2026 Hackathon (theme: "Accountability & Justice Rebooted: Building a Legal Integrity System for Kenya").
+
+The ACC handles complaints from the public against advocates (lawyers) for professional misconduct. The system must make this process faster, more transparent, more consistent and more trustworthy: from a citizen filing a complaint, to AI-assisted intake, advocate response, investigation, hearing, decision, and outcome notification.
+
+The deliverable is a **working, deployed, demo-ready web app** (not mockups). Prioritise one flawless end-to-end flow over many half-done features.
+
+## 2. Core principles (never violate)
+1. **AI assists, humans decide.** AI only suggests, classifies, summarises, flags and drafts. It never makes or sends a decision. Every AI output is labelled "AI-generated, needs review", shows a confidence level, and can be accepted, edited or rejected by staff (store that feedback).
+2. **Citizen first.** A complaint must be fileable on a basic Android phone in under 10 minutes, in plain language, in English or Kiswahili.
+3. **Fair to both sides.** The advocate gets formal notice, a response window and access to permitted documents (due process).
+4. **Transparent and auditable.** Every status change, view of a case and decision is logged in an append-only, hash-chained audit log.
+5. **Works without AI.** If the AI service fails or is disabled, every workflow still works manually.
+6. **Privacy by design.** Align with the Kenya Data Protection Act, 2019: collect minimal data, explicit consent, role-based access, encryption for sensitive fields. Use **synthetic data only**; never real complaints.
+7. **Neutral AI.** AI must not use ethnicity, gender, religion or region as a factor in categorisation, urgency or risk.
+
+## 3. Tech stack
+- **Frontend:** Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui, React Hook Form + Zod, TanStack Table, Recharts, next-intl (English/Kiswahili), PWA-ready, mobile-first.
+- **Backend:** FastAPI (Python) REST API with auto docs at /docs, JWT auth, argon2 password hashing, server-side RBAC and object-level authorisation.
+- **Database:** PostgreSQL + pgvector (Supabase or Neon acceptable). Redis optional for jobs.
+- **Files:** S3-compatible storage (Supabase Storage/MinIO) with short-lived signed URLs.
+- **AI:** Anthropic Claude API for LLM tasks (structured JSON output with schema validation and retries); multilingual sentence-transformers (384-dim) for embeddings.
+- **Notifications:** SMS (Africa's Talking, with a "console" demo mode), email, in-app.
+- **Deploy:** Vercel (frontend) + Render/Railway (backend), Docker Compose for local dev, GitHub Actions CI.
+If a Starter Kit is provided (schema.sql, app/workflow.py, app/ai.py, app/prompts.py, app/audit.py, app/main.py), reuse and extend it rather than rewriting.
+
+## 4. User roles (RBAC enforced on the server)
+| Role | Capabilities |
+|---|---|
+| Visitor | Read public pages, FAQ, chatbot, eligibility checker, track case by reference + OTP |
+| Complainant | Register/login, file complaint via wizard, upload evidence, track, reply to requests, view outcome, appeal/feedback |
+| Advocate (respondent) | Verified login, see notices, view only documents flagged shareable, submit response + evidence, request extension, see hearings and decision |
+| Intake Officer | Review new complaints, accept / return for correction / reject (with reasons) / merge duplicates |
+| Case Officer | Notify advocate, investigate (tasks, notes, facts), schedule hearings, draft recommendations |
+| Commissioner | Review case bundle, similar cases, record and approve decisions and letters |
+| Supervisor | Assign/reassign, monitor SLA, approve closure |
+| Admin | Users/roles, categories, SLA rules, templates, advocate register import, analytics, audit viewer |
+| Auditor | Read-only analytics and audit log |
+Object-level rule: a complainant can only access their own cases; an advocate only cases naming them; internal notes, AI risk scores and internal documents are never returned to complainants or advocates.
+
+## 5. Website map
+**A. Public:** Home | About the ACC | How It Works (6-step journey) | Eligibility Checker | File a Complaint (starts wizard) | Track a Case (reference + SMS OTP) | Knowledge Centre / FAQ with AI search | Forms and Downloads | Public Transparency Dashboard | News and Notices | Contact and Offices | Language switcher (EN/SW) and accessibility toggles | Privacy Policy and Terms. Floating help chatbot on all public pages.
+**B. Complainant portal:** Dashboard | New Complaint Wizard | My Complaints | Case Detail (timeline, documents, secure messages, action-required items) | Notifications | Profile and Security | Feedback/Appeal.
+**C. Advocate portal:** Dashboard | Notices | Case Detail (permitted view) | Submit Response | Upload Evidence | Request Extension | Hearing Schedule | Decisions | Profile and Verification.
+**D. Staff workspace:** Work Queue | Intake Review | Case File (tabs: Overview, Timeline, Documents, Communications, Investigation Notes, Hearings, Decision, AI Panel) | Hearings Calendar | Decisions and Letters | Search (keyword + semantic) | Reports.
+**E. Admin console:** Users and Roles | Categories and Workflows | SLA Rules | Templates | Advocate Register Import (CSV) | Analytics | Audit Log Viewer (with chain verification) | Settings.
+
+## 6. Key feature specifications
+
+### 6.1 Smart Complaint Wizard (centrepiece)
+Multi-step, mobile-first, autosaves drafts after each step, progress bar, resume later.
+1. Your details (pre-filled), preferred language and contact channel.
+2. About the advocate: fuzzy search the advocate register by name/firm/practising certificate number; allow manual entry if not found.
+3. What happened: free text (voice-to-text optional), English/Kiswahili/mixed. On "Check my complaint", call the AI intake endpoint, which returns: suggested category + confidence, extracted entities (advocate, firm, amounts in KES, dates, court case numbers), urgency flags, English translation, missing information, up to 3 simple follow-up questions, and a completeness score 0-100. Show these as an editable AI suggestion card.
+4. Evidence: drag/drop or camera upload (PDF, JPG, PNG, audio), max size limits, virus-scan hook, list of documents still recommended for the chosen category.
+5. Remedy sought: refund, explanation, disciplinary referral, other; amount in KES; plain-language note on what the ACC can and cannot do.
+6. Review and declare: editable AI-generated summary, truthfulness declaration, explicit data-processing consent checkbox, completeness meter.
+7. Submit: generates reference number `ACC-YYYY-NNNNNN`, shows confirmation screen, downloads a PDF acknowledgement, sends SMS/email, auto-routes to the intake queue, runs duplicate check and risk scoring.
+
+### 6.2 Workflow engine (single source of truth)
+All status changes go through one function `change_status(case_id, new_status, actor)` which validates the transition table and the actor's role, starts/pauses the SLA timer, writes a case_events timeline entry with visibility (internal | complainant | advocate | all), writes an audit record, and triggers notifications.
+States: draft > submitted > intake_review > (info_requested <> intake_review) > admitted | rejected > advocate_notified > response_received > under_investigation > hearing (optional) > decision > decision_issued > closed | appealed.
+Default SLAs (admin-editable): intake review 3 days, advocate response 14 days, complainant info request 7 days, appeal window 30 days. An hourly scheduled job flags breaches, notifies the officer, and escalates to the supervisor.
+
+### 6.3 Staff Work Queue
+Server-paginated table: reference, category, AI priority badge (High/Medium/Low), age in days, SLA indicator (green/amber/red), status, assignee. Tabs: My Cases, Unassigned, Overdue, Awaiting Advocate, Awaiting Complainant, Hearings This Week. Saved filters, keyboard shortcuts, command palette (Ctrl+K), real-time updates.
+
+### 6.4 Intake Review
+Split view: complaint on the left; AI panel on the right with summary, suggested category (confidence), completeness checklist, possible duplicates (similarity %), prior complaints against the same advocate, risk score breakdown. Actions: Accept, Return for correction (templated message), Reject (reason + referral advice), Merge with existing case. Store the officer's decision alongside the AI suggestion to measure AI accuracy.
+
+### 6.5 Case File 360 view
+Tabs as listed in the site map. Documents have visibility flags and version history with OCR text where available. Messages are a secure thread per case. Investigation Notes include tasks (assignee, due date) and a facts table (who/what/when/amount, linked to source document). Hearings: schedule, conflict detection, ICS invitations, minutes, outcome. Decision: findings (substantiated / partly / unsubstantiated), orders, reasons, two-step approval (officer drafts, commissioner approves), PDF letter generation from templates.
+
+### 6.6 Advocate Portal
+Verified via practising certificate number against the imported register. Notice PDF generated from a template when the case officer notifies. Deadline countdown. Structured response form (admit / deny / partially admit, narrative, evidence, proposed settlement), autosave. Extension request workflow with staff approval that updates the deadline.
+
+### 6.7 Public Transparency Dashboard
+Anonymised aggregates only: complaints per month, by category and county, average days to resolve, outcome breakdown. Suppress any count below 5. No personal data. CSV download of aggregates.
+
+### 6.8 Track a Case
+Reference number + 6-digit SMS/email OTP (10-minute expiry, hashed, rate-limited). Same response whether or not the reference exists (no enumeration). Returns a restricted status and milestone timeline only.
+
+## 7. AI modules (all outputs are suggestions with confidence + model + prompt version stored in `case_ai_outputs`)
+1. **Help chatbot (RAG):** chunk approved ACC FAQ/process content (300-500 words), embed, retrieve top 4-5 chunks via pgvector, answer ONLY from context, cite the source, say "I don't know" otherwise, refuse legal advice and outcome predictions, reply in the user's language, handoff to contact form.
+2. **Intake classification + entity extraction:** strict JSON schema, few-shot examples, validator with retries, low-confidence flagged for manual review. Categories: client_funds, negligence, delay, abandonment, fees, conflict, confidentiality, misleading, conduct, unclear.
+3. **Case summary + chronology:** neutral 150-word summary, allegations, advocate defences, dated chronology, contradictions between accounts, key amounts, suggested next steps; every point cites its source document. Map-reduce for long cases.
+4. **Duplicate and pattern detection:** cosine similarity (default threshold 0.88) against open/recent cases; flag advocates with 3 or more complaints in 12 months. Present as alerts, never accusations.
+5. **Similar-case retrieval:** top 3-5 closed cases with outcomes and a two-sentence neutral "why similar" note, to promote consistent decisions.
+6. **Explainable risk/priority score:** transparent weighted rules (client money at risk +30; amount 1M+ KES +20; imminent court deadline +20; vulnerable complainant +15; ongoing harm +15; 3+ prior complaints +15; waiting over 30 days +10). Show the full breakdown. High >= 45, Medium >= 20, else Low. No black-box models.
+7. **Drafting assistant:** acknowledgement letters, information requests, hearing notices and decision letters from approved templates plus case facts; unknown facts marked "[TO BE CONFIRMED BY OFFICER]"; human edit + approval mandatory.
+8. **Optional (only after the core flow works):** OCR for scanned documents, voice-to-text complaint input.
+
+## 8. Data model (PostgreSQL + pgvector)
+Tables: users, advocates, categories, cases, case_events, documents, messages, tasks, hearings, decisions, case_ai_outputs, kb_chunks, embeddings (or vector columns), sla_rules, notifications, otps, audit_log (prev_hash/hash chain), workflow_transitions, templates. Cases store narrative, narrative_en, amount_kes, priority, risk_score, risk_breakdown (JSON), completeness, assigned_to, due_at, draft_data (JSON), summary_embedding vector(384). Use the provided schema.sql if available.
+
+## 9. API surface (REST, JSON, documented at /docs)
+Auth: register, login, OTP. Complaints: create/save draft, presigned upload, submit. Cases: list/search (filters), detail (role-filtered), intake-decision, assign, notify-advocate, response, status transition, hearings, decision + approve. AI: chat, intake-analyze, summary, similar, duplicates, draft-letter, feedback. Public: stats, track (request/verify OTP). Admin: analytics, audit (with chain verify), users, categories, SLA, templates, advocate import.
+
+## 10. Security requirements
+HTTPS; argon2 hashing; JWT with expiry; optional 2FA for staff; rate limiting + CAPTCHA on public forms; strict input validation; file type/size limits and malware-scan hook; randomised file keys and short-lived signed URLs; object-level authorisation tests; sensitive fields (ID number) encrypted at rest; secrets only in environment variables; no personal data to third-party AI in production without agreement (redact identifiers, or use a self-hosted model); append-only hash-chained audit log with a verify endpoint.
+
+## 11. UI/UX direction
+Professional, calm and trustworthy. Palette: deep navy #0B2447, gold #C9A227, white, subtle Kenyan geometric pattern border (inspired by the hackathon poster), scales-of-justice logo mark. One clean sans-serif (Inter or Poppins), 16px base. Plain-language labels with tooltips for legal terms. Colour-coded status badges: Submitted (blue), In Review (amber), Action Needed (red), Resolved (green), Closed (grey). Skeleton loaders, autosave indicators, clear error messages. WCAG 2.1 AA: contrast, keyboard navigation, screen-reader labels, text-size and high-contrast toggles. Large tap targets, single-column wizard on mobile. Dark mode optional. Staff UI: dense, fast, keyboard-friendly.
+
+## 12. Seed / demo data (synthetic)
+150 fake complaints across the 9 categories in English and Kiswahili (e.g. a widow whose advocate kept land-sale proceeds); 40 advocates (3 with repeat complaints for pattern detection); 100 closed cases with outcomes for similar-case search; demo logins for every role (password demo1234); sample documents (fake engagement letter, fake M-Pesa statement); sample FAQ knowledge base clearly marked as placeholder text to be replaced with official ACC wording.
+
+## 13. Quality bar and constraints
+- No lorem ipsum, no dead buttons, no broken routes; every page handles loading, empty and error states.
+- Type-safe end to end; consistent components; meaningful commit messages; README with setup, env vars, architecture diagram and screenshots.
+- Tests for: workflow transitions (allowed/denied by role), object-level access (change ID in URL must fail), OTP expiry, AI JSON validation, risk scoring, audit chain verification.
+- AI accuracy: create a labelled set of 50 complaints, report category accuracy (target 85% or higher) and show an "AI accepted vs edited" tile on the analytics dashboard.
+- Never fabricate legal facts about the ACC. Where official ACC wording is needed, insert clearly marked placeholders: `[CONFIRM WITH OFFICIAL ACC SOURCE]`.
+- Performance: work queue under 2 seconds with 1,000 cases; AI work runs in background jobs so the UI never freezes.
+
+## 14. Definition of done (acceptance test)
+A judge can, in 5 minutes on a phone: (1) file a Kiswahili complaint and see AI suggestions; (2) as intake officer see it prioritised with risk breakdown and a repeat-advocate alert; (3) as advocate receive a notice and respond; (4) as commissioner view similar cases, edit an AI-drafted letter, approve a decision; (5) as the complainant receive an SMS and see the outcome; (6) view the public transparency dashboard and the audit log with chain verification passing.
+
+Confirm you understand, restate the plan in 10 bullets and list any assumptions. Then wait for the Phase prompts.
+
+---
+
+# PART B: PHASE PROMPTS (paste one at a time)
+
+## Phase 1: Foundation (Day 1-2)
+Set up the monorepo (frontend/, backend/), Docker Compose with Postgres+pgvector and Redis, environment files, CI. Implement the database schema and migrations, seed script with demo users for every role, JWT auth with argon2, the RBAC dependency `require(roles...)`, and the hash-chained audit log with a verify function. Build the Next.js shell: theme (navy/gold), layout, language switcher (EN/SW), role-based routing guards, and a login page. Deliver: all roles can log in and see an empty dashboard for their role. Add tests for RBAC and audit chain.
+
+## Phase 2: Complaint wizard (Day 3)
+Build the 7-step Smart Complaint Wizard exactly as specified in section 6.1, with draft autosave, file upload via pre-signed URLs, advocate fuzzy search, reference-number generation, confirmation screen with PDF acknowledgement, and SMS (console mode). Implement POST /ai/intake-analyze with the prompt and JSON schema, validation, retries and graceful fallback when AI is unavailable. Deliver: a complaint can be filed end-to-end on a 375px-wide screen.
+
+## Phase 3: Staff workspace and workflow (Day 4)
+Implement the workflow engine (transition table, SLA timers, hourly breach job), the staff Work Queue, Intake Review split view, Case File 360 tabs (Overview, Timeline, Documents, Communications, Notes/Tasks), assignment, and notifications service. Deliver: an intake officer can accept, return or reject a complaint and the complainant sees the timeline update.
+
+## Phase 4: Advocate portal, hearings, decisions (Day 5)
+Build advocate verification and portal, notice PDF generation, response form, extension requests, hearings scheduler with conflict detection and ICS invites, decision recording with two-step approval and PDF letter generation from templates. Deliver: the full lifecycle from submission to decision_issued to closed works.
+
+## Phase 5: AI features (Day 6)
+Implement the RAG chatbot and FAQ semantic search, case summary + chronology (background job), embeddings, duplicate detection, repeat-advocate patterns, similar-case retrieval, explainable risk scoring UI (breakdown chips), drafting assistant, and AI feedback buttons (Accept / Edit / Reject) that write to case_ai_outputs. Add the AI accuracy evaluation script and a model-card page describing each AI feature, its limits and its safeguards.
+
+## Phase 6: Public site and analytics (Day 7)
+Build all public pages (Home, About, How It Works, Eligibility Checker as a JSON decision tree, Track a Case, Knowledge Centre, Forms, Contact), the Public Transparency Dashboard (anonymised, small counts suppressed), the Admin analytics dashboard (backlog, resolution time, officer workload, category/county trends, repeat advocates, AI accepted vs edited) and the admin console modules. Full Kiswahili translation and accessibility pass (WCAG AA).
+
+## Phase 7: Hardening and deployment (Day 8)
+Rate limiting, CAPTCHA on public forms, file-scan hook, security headers, object-level authorisation tests, error monitoring, backups. Load the full synthetic dataset. Deploy frontend and backend, produce a live URL, and create a one-click "reset demo data" admin action. Write the README (setup, env vars, architecture diagram, screenshots, API docs link, test accounts) and user guides per role.
+
+## Phase 8: Polish and demo (Day 9)
+Fix bugs, test on a real low-end Android phone, run all tests, run the AI evaluation and record the accuracy. Pre-cache AI outputs for the demo cases so the demo never depends on live API latency. Prepare the demo script (Mary files in Kiswahili > intake sees risk breakdown + repeat-advocate alert > advocate responds > commissioner reviews similar cases and approves letter > Mary gets SMS > transparency dashboard > audit chain verification) and generate a pitch-deck outline.
+
+---
+
+# PART C: ESSENTIAL AI SYSTEM PROMPTS (ready to paste into the code)
+
+## C1. Intake classification (system)
+You are an intake assistant for Kenya's Advocates Complaints Commission (ACC). You read a complaint narrative written by a member of the public (English, Kiswahili or mixed) and extract structured information. Rules: be neutral; do not decide whether the advocate is guilty; do not give legal advice; use ONLY facts stated in the narrative and use null when something is not stated; never invent; do not use ethnicity, gender, religion or region to influence category or urgency; output ONLY valid JSON matching the schema, with no markdown and no commentary.
+Schema: category (client_funds | negligence | delay | abandonment | fees | conflict | confidentiality | misleading | conduct | unclear), category_confidence (0-1), urgency_flags (subset of client_money_at_risk, court_deadline_imminent, vulnerable_complainant, ongoing_harm), entities {advocate_name, firm, amount_kes, dates[], court_case_numbers[], locations[]}, english_translation (null if already English), missing_information[], follow_up_questions[] (max 3, simple, same language as narrative), completeness_score (0-100).
+
+## C2. Case summary (system)
+You prepare neutral case summaries for ACC staff. Use only the provided case text and documents. Every key point must cite its source as [doc:<id>] or [narrative]. If the complainant and advocate accounts conflict, show both. Never recommend an outcome. Output ONLY valid JSON: summary (max 150 words), allegations[{point, source}], advocate_defences[{point, source}], chronology[{date, event, source}], contradictions[{topic, complainant_says, advocate_says}], key_amounts_kes[{label, amount}], suggested_next_steps[].
+
+## C3. Help chatbot (system)
+You are the ACC Help Assistant. Answer ONLY using the CONTEXT passages provided. If the answer is not in the context, say you do not know and suggest contacting the ACC or using the contact form. Do not give legal advice, predict outcomes, or comment on individual cases. Keep answers short and in plain language; reply in the user's language (English or Kiswahili). End with "Source: <title>" for the passage(s) used.
+
+## C4. Letter drafting (system)
+You draft formal letters for the Advocates Complaints Commission from a TEMPLATE and CASE FACTS. Keep the template wording where possible, fill placeholders only from the facts, use a formal and neutral tone. Mark any missing fact as [TO BE CONFIRMED BY OFFICER]. This is a DRAFT for human review.
+
+## C5. Similar-case explanation (system)
+In two sentences, explain neutrally why the PAST CASE is similar to the CURRENT CASE (facts and category only). Do not suggest the outcome should be the same.
+
+---
+
+# PART D: PROMPTS FOR OTHER DELIVERABLES
+
+## D1. Wireframes / UI design (Figma, v0, Lovable)
+Design mobile-first (375px) and desktop wireframes for ACC Justice Desk using the navy/gold palette. Screens: Home; Complaint Wizard steps 3 and 6 (with the AI suggestion card and completeness meter); Complainant case detail with timeline; Staff Work Queue; Staff Case File with AI Panel (summary, risk breakdown chips, similar cases, duplicate alert); Advocate response form; Public Transparency Dashboard; Admin analytics. Include empty, loading and error states, Kiswahili variants, and high-contrast mode. Use shadcn/ui-style components.
+
+## D2. Pitch deck
+Create a 10-slide pitch deck: 1 Problem and stakeholders; 2 Our solution; 3 Live demo screenshots; 4 AI modules and human-in-the-loop; 5 Architecture; 6 Security, privacy and Data Protection Act alignment; 7 Impact (mark all numbers as projected estimates); 8 Roadmap (pilot with the ACC, court/LSK/eCitizen integrations); 9 Team; 10 Ask and next steps. Tone: credible, human, evidence-led. Open with the story of Mary, a widow whose advocate kept her land-sale proceeds.
+
+## D3. Synthetic data generator
+Generate 150 realistic but entirely fictional complaints against advocates in Kenya, in English (60%), Kiswahili (30%) and mixed Sheng/English (10%), spread across the 9 categories, with varied amounts in KES, dates, counties and levels of detail (some deliberately incomplete). Output JSON with fields: narrative, language, category (ground truth), amount_kes, urgency_flags. Use no real names, firms or case numbers.
+
+---
+
+Reminder: verify ACC specifics (procedures, timelines, forms, powers) against official ACC sources and the hackathon brief (QR code on the poster) before finalising. Anything marked [CONFIRM WITH OFFICIAL ACC SOURCE] must be checked.

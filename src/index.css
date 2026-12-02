@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --acc-navy: #0B2447;
+    --acc-navy-deep: #071730;
+    --acc-gold: #C9A227;
+    --acc-gold-soft: #E5C76B;
+    --acc-paper: #F8F7F4;
+    --acc-surface: #FFFFFF;
+    --acc-ink: #0F172A;
+    --acc-muted: #475569;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  h1, h2, .font-display {
+    font-family: 'Fraunces', Georgia, serif;
+  }
+
+  .font-mono, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* Subtle Kenyan geometric woven accent border (pure CSS, inspired by Kikoi & Maasai geometry) */
+.kenyan-motif-border {
+  height: 4px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    #0B2447 0px,
+    #0B2447 18px,
+    #C9A227 18px,
+    #C9A227 28px,
+    #8B1E24 28px,
+    #8B1E24 34px,
+    #14532D 34px,
+    #14532D 40px,
+    #C9A227 40px,
+    #C9A227 44px
+  );
+}
+
+/* High Contrast Accessibility Mode */
+html.acc-high-contrast {
+  filter: contrast(1.18);
+}
+
+html.acc-large-text {
+  font-size: 18px;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+}
